@@ -18,7 +18,7 @@ from pysnmp.hlapi.v3arch.asyncio import (
     usmHMACSHAAuthProtocol,
 )
 from pysnmp.proto import errind
-from pysnmp.proto.rfc1902 import Integer32, ObjectIdentifier
+from pysnmp.proto.rfc1902 import Integer32
 from pysnmp.proto.rfc1905 import EndOfMibView, NoSuchInstance, NoSuchObject
 from pysnmp.smi import view
 
@@ -72,10 +72,10 @@ STATIC_OIDS: dict[str, str] = {
     "agent_firmware_version": f"{_AGENT}3.0",
 }
 
-# Standard UPS-MIB (RFC 1628) objects for starting a test.
-_UPS_TEST_ID = "1.3.6.1.2.1.33.1.7.1.0"
-_UPS_TEST_SPIN_LOCK = "1.3.6.1.2.1.33.1.7.2.0"
-_UPS_TEST_QUICK_BATTERY = "1.3.6.1.2.1.33.1.7.7.4"
+# lgpPwrBatteryTest. The neighbouring objects switch the output on and off, so
+# check LIEBERT-GP-POWER-MIB before changing this.
+_BATTERY_TEST = "1.3.6.1.4.1.476.1.42.3.5.6.4.0"
+_BATTERY_TEST_START = 1
 
 _AUTH_ERRORS = (
     errind.AuthenticationError,
@@ -88,6 +88,9 @@ _AUTH_ERRORS = (
     errind.UnsupportedSecurityLevel,
     errind.WrongDigest,
 )
+
+# SNMP error names for a write the card does not allow.
+_WRITE_REFUSED = {"authorizationError", "noAccess", "notWritable", "readOnly"}
 
 # What the card reports for points this UPS model does not have.
 _UNSUPPORTED_VALUES = {"", "--", "No Support"}
@@ -153,19 +156,13 @@ class UnitySnmpClient:
         return result
 
     async def async_start_battery_test(self) -> None:
-        """Start a quick battery test."""
-        # RFC 1628: the current lock value must be sent back with the test.
-        lock = (await self.async_get({"lock": _UPS_TEST_SPIN_LOCK}))["lock"]
-        if lock is None:
-            raise UnitySnmpError("The UPS does not support starting a battery test")
+        """Start a battery test."""
         await self._async_request(
             set_cmd,
             [
-                ObjectType(ObjectIdentity(_UPS_TEST_SPIN_LOCK), Integer32(int(lock))),
                 ObjectType(
-                    ObjectIdentity(_UPS_TEST_ID),
-                    ObjectIdentifier(_UPS_TEST_QUICK_BATTERY),
-                ),
+                    ObjectIdentity(_BATTERY_TEST), Integer32(_BATTERY_TEST_START)
+                )
             ],
         )
 
@@ -207,6 +204,11 @@ class UnitySnmpClient:
 
         self._failures = 0
         if status:
+            if status.prettyPrint() in _WRITE_REFUSED:
+                raise UnitySnmpError(
+                    f"the card refused the change ({status.prettyPrint()}). Check that "
+                    "the SNMPv3 user has Read/Write access"
+                )
             raise UnitySnmpError(f"{status.prettyPrint()} at item {int(index)}")
         if len(binds) != len(var_binds):
             raise UnitySnmpError("The card returned an incomplete reply")
