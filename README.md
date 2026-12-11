@@ -19,6 +19,15 @@ Home Assistant custom component for monitoring and controlling UPS units equippe
 - Input voltage, current, and frequency
 - Output voltage, current, power, and load percentage
 - DC bus voltage
+- Output source, such as Normal or Battery
+- Blackout and brownout counts
+
+### Alarms
+- Input power problem
+- Input undervoltage
+- On battery
+
+Values are read every 2 seconds over encrypted SNMPv3. The card itself only refreshes measurements such as voltage and current about every 19 seconds, so use the alarms and counts to catch short power cuts.
 
 ### Controls
 - Manual battery test button
@@ -40,15 +49,31 @@ Home Assistant custom component for monitoring and controlling UPS units equippe
 
 ## Configuration
 
-**Note:** It is recommended to use a dedicated user account for Home Assistant as sometimes the account gets locked out for a period of time.
+### 1. Set up SNMPv3 on the card
+
+In the card's web interface, under **Communications**:
+
+1. Turn on the SNMP agent.
+2. Add an SNMPv3 user with **SHA-1** authentication and **AES** privacy. Both secrets must be at least 8 characters.
+3. Give the user **Read/Write** access if you want to use the battery test button. Otherwise, **Read Only** is enough.
+4. Restart the card. It can take a few minutes to start reporting UPS data again.
+
+Home Assistant needs to be able to reach the card on UDP port 161.
+
+### 2. Add the integration
 
 1. Go to **Settings** → **Devices & Services**
 2. Click **Add Integration**
 3. Search for "Unity DP UPS"
-4. Enter your UPS management card details:
-   - **Host:** IP address (e.g., `http://192.168.1.100`)
-   - **Username:** Web interface username
-   - **Password:** Web interface password
+4. Enter your details:
+   - **Host:** IP address of the card (e.g., `192.168.1.100`)
+   - **SNMPv3 username**
+   - **Authentication secret**
+   - **Privacy secret**
+
+### Upgrading from 0.1.0
+
+Version 0.2.0 connects over SNMP instead of the web interface. After you update and restart, Home Assistant asks for the SNMPv3 login. Your existing entities and their history are kept.
 
 ## Disclaimer
 

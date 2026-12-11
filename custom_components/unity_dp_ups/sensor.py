@@ -1,5 +1,6 @@
+"""Sensors for the Unity DP UPS integration."""
+
 from dataclasses import dataclass
-from typing import Callable, Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -16,17 +17,21 @@ from homeassistant.const import (
     UnitOfTime,
     UnitOfApparentPower,
 )
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.helpers.entity import DeviceInfo
 
-from .const import DOMAIN
+from .coordinator import UnityDPConfigEntry, UnityDPCoordinator
 from .device_info import get_ups_device_info, get_agent_device_info
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, kw_only=True)
 class UnityDPSensorEntityDescription(SensorEntityDescription):
     """Class describing Unity DP UPS sensor entities."""
-    value_fn: Callable[[Any], Any] = None
+
     is_agent: bool = False
+
 
 SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
     UnityDPSensorEntityDescription(
@@ -35,7 +40,6 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         device_class=SensorDeviceClass.BATTERY,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["battery"]["status"].get("charge"),
     ),
     UnityDPSensorEntityDescription(
         key="battery_time_remaining",
@@ -43,12 +47,10 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfTime.MINUTES,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["battery"]["status"].get("time_remaining"),
     ),
     UnityDPSensorEntityDescription(
         key="battery_charge_status",
         name="Battery Charge Status",
-        value_fn=lambda data: data["battery"]["status"].get("charge_status"),
     ),
     UnityDPSensorEntityDescription(
         key="dc_bus_voltage",
@@ -56,12 +58,10 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfElectricPotential.VOLT,
         device_class=SensorDeviceClass.VOLTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["battery"]["status"].get("dc_bus_voltage"),
     ),
     UnityDPSensorEntityDescription(
         key="battery_charger_state",
         name="Battery Charger State",
-        value_fn=lambda data: data["battery"]["status"].get("charger_state"),
     ),
     UnityDPSensorEntityDescription(
         key="input_voltage",
@@ -69,7 +69,6 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfElectricPotential.VOLT,
         device_class=SensorDeviceClass.VOLTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["input"]["status"].get("voltage_ln"),
     ),
     UnityDPSensorEntityDescription(
         key="input_current",
@@ -77,7 +76,6 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
         device_class=SensorDeviceClass.CURRENT,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["input"]["status"].get("current_amps"),
     ),
     UnityDPSensorEntityDescription(
         key="input_frequency",
@@ -85,7 +83,6 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         device_class=SensorDeviceClass.FREQUENCY,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["input"]["status"].get("frequency_hz"),
     ),
     UnityDPSensorEntityDescription(
         key="input_nominal_voltage",
@@ -93,7 +90,6 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfElectricPotential.VOLT,
         device_class=SensorDeviceClass.VOLTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["input"]["status"].get("nominal_voltage"),
     ),
     UnityDPSensorEntityDescription(
         key="output_voltage",
@@ -101,7 +97,6 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfElectricPotential.VOLT,
         device_class=SensorDeviceClass.VOLTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["output"]["status"].get("voltage_ln"),
     ),
     UnityDPSensorEntityDescription(
         key="output_current",
@@ -109,7 +104,6 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
         device_class=SensorDeviceClass.CURRENT,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["output"]["status"].get("amps"),
     ),
     UnityDPSensorEntityDescription(
         key="output_frequency",
@@ -117,7 +111,6 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         device_class=SensorDeviceClass.FREQUENCY,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["output"]["status"].get("frequency"),
     ),
     UnityDPSensorEntityDescription(
         key="output_power",
@@ -125,14 +118,12 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfPower.WATT,
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["output"]["status"].get("watts"),
     ),
     UnityDPSensorEntityDescription(
         key="output_power_percent",
         name="Output Power Percent",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["output"]["status"].get("load_percent"),
     ),
     UnityDPSensorEntityDescription(
         key="output_apparent_power",
@@ -140,48 +131,57 @@ SENSORS: tuple[UnityDPSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfApparentPower.VOLT_AMPERE,
         device_class=SensorDeviceClass.APPARENT_POWER,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data["output"]["status"].get("va"),
+    ),
+    UnityDPSensorEntityDescription(
+        key="output_source",
+        name="Output Source",
+    ),
+    UnityDPSensorEntityDescription(
+        key="blackout_count",
+        name="Blackout Count",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    UnityDPSensorEntityDescription(
+        key="brownout_count",
+        name="Brownout Count",
+        state_class=SensorStateClass.TOTAL_INCREASING,
     ),
     UnityDPSensorEntityDescription(
         key="agent_model",
         name="Agent Model",
-        value_fn=lambda data: data["agent"]["status"].get("model"),
         is_agent=True,
     ),
     UnityDPSensorEntityDescription(
         key="agent_firmware_version",
         name="Agent Firmware Version",
-        value_fn=lambda data: data["agent"]["status"].get("firmware_version"),
         is_agent=True,
     ),
 )
 
-async def async_setup_entry(hass, entry, async_add_entities):
-    """Set up UPS sensors based on a config entry."""
-    data = hass.data[DOMAIN][entry.entry_id]
-    coordinator = data["coordinator"]
 
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: UnityDPConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up UPS sensors based on a config entry."""
     async_add_entities(
-        [
-            UnityDPSensor(coordinator, entry, description)
-            for description in SENSORS
-        ]
+        UnityDPSensor(entry.runtime_data, entry, description)
+        for description in SENSORS
     )
 
-class UnityDPSensor(CoordinatorEntity, SensorEntity):
-    """Representation of an  Unity DP UPS sensor.
-    
-    This class handles the display and update of individual sensor points from the UPS.
-    """
+
+class UnityDPSensor(CoordinatorEntity[UnityDPCoordinator], SensorEntity):
+    """Representation of a Unity DP UPS sensor."""
 
     entity_description: UnityDPSensorEntityDescription
 
     def __init__(
         self,
-        coordinator,
-        entry,
+        coordinator: UnityDPCoordinator,
+        entry: UnityDPConfigEntry,
         description: UnityDPSensorEntityDescription,
-    ):
+    ) -> None:
         """Initialise the sensor with the coordinator and description."""
         super().__init__(coordinator)
         self.entity_description = description
@@ -197,20 +197,23 @@ class UnityDPSensor(CoordinatorEntity, SensorEntity):
         return get_ups_device_info(self._entry.entry_id, self.coordinator.data)
 
     @property
-    def native_value(self):
-        """Return the state of the sensor by extracting it from the coordinator data."""
-        try:
-            value = self.entity_description.value_fn(self.coordinator.data)
-            if value is None or value == '--':
-                return None
-            
-            # If we have a unit or device class, we expect a numeric value
-            if self.entity_description.native_unit_of_measurement or self.entity_description.device_class:
-                try:
-                    return float(value)
-                except (ValueError, TypeError):
-                    return None
-            
-            return value
-        except (KeyError, TypeError):
+    def native_value(self) -> str | float | int | None:
+        """Return the current value."""
+        value = self.coordinator.data.get(self.entity_description.key)
+        if value is None:
             return None
+
+        # A unit or state class means Home Assistant expects a number.
+        if (
+            self.entity_description.native_unit_of_measurement
+            or self.entity_description.state_class
+        ):
+            try:
+                number = float(value)
+            except ValueError:
+                return None
+            if self.entity_description.state_class is SensorStateClass.TOTAL_INCREASING:
+                return int(number)
+            return number
+
+        return value

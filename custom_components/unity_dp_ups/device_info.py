@@ -1,35 +1,28 @@
-from homeassistant.helpers.entity import DeviceInfo
+"""Device descriptions for the Unity DP UPS integration."""
+
+from homeassistant.helpers.device_registry import DeviceInfo
+
 from .const import DOMAIN
 
-def get_ups_device_info(entry_id: str, data: dict) -> DeviceInfo:
+
+def get_ups_device_info(entry_id: str, data: dict[str, str | None]) -> DeviceInfo:
     """Return device info for the UPS."""
-    system_status = data.get("system", {}).get("status", {})
-    manufacturer = system_status.get("manufacturer")
-    if not manufacturer or manufacturer == "--":
-        manufacturer = "Vertiv"
-    
-    model = system_status.get("model_number")
-    if not model or model == "--":
-        model = "Unity DP"
+    manufacturer = data.get("manufacturer") or "Vertiv"
 
     return DeviceInfo(
         identifiers={(DOMAIN, f"{entry_id}_ups")},
         name=f"{manufacturer} UPS",
         manufacturer=manufacturer,
-        model=model,
+        model=data.get("model") or "Unity DP",
         via_device=(DOMAIN, f"{entry_id}_agent"),
     )
 
-def get_agent_device_info(entry_id: str, data: dict) -> DeviceInfo:
-    """Return device info for the Agent (Unity Card)."""
-    agent_status = data.get("agent", {}).get("status", {})
-    model = agent_status.get("model")
-    if not model or model == "--":
-        model = "IntelliSlot Unity"
 
+def get_agent_device_info(entry_id: str, data: dict[str, str | None]) -> DeviceInfo:
+    """Return device info for the Agent (Unity Card)."""
     return DeviceInfo(
         identifiers={(DOMAIN, f"{entry_id}_agent")},
         name="Vertiv™ Liebert© IntelliSlot™ Unity Card",
         manufacturer="Vertiv",
-        model=model,
+        model=data.get("agent_model") or "IntelliSlot Unity",
     )

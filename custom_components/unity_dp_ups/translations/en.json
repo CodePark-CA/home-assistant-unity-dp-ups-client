@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to your UPS",
+        "description": "Enter the SNMPv3 user set up on the Unity card. It must use SHA authentication and AES privacy.",
+        "data": {
+          "host": "Host",
+          "username": "SNMPv3 username",
+          "auth_key": "Authentication secret",
+          "priv_key": "Privacy secret"
+        },
+        "data_description": {
+          "host": "IP address or host name of the Unity card, such as 192.168.1.100"
+        }
+      },
+      "reauth_confirm": {
+        "title": "SNMP login needed",
+        "description": "The UPS now connects over SNMP instead of the web interface. Enter the SNMPv3 user set up on the Unity card, using SHA authentication and AES privacy.",
+        "data": {
+          "host": "Host",
+          "username": "SNMPv3 username",
+          "auth_key": "Authentication secret",
+          "priv_key": "Privacy secret"
+        }
+      },
+      "reconfigure": {
+        "title": "Change UPS connection",
+        "description": "Enter the SNMPv3 user set up on the Unity card. It must use SHA authentication and AES privacy.",
+        "data": {
+          "host": "Host",
+          "username": "SNMPv3 username",
+          "auth_key": "Authentication secret",
+          "priv_key": "Privacy secret"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No SNMP reply from the card. Check the address, that SNMP is turned on, and that both secrets are correct.",
+      "invalid_auth": "The card rejected the SNMPv3 username or secrets.",
+      "key_too_short": "Must be at least 8 characters."
+    },
+    "abort": {
+      "already_configured": "This UPS is already set up.",
+      "reauth_successful": "The UPS connection was updated.",
+      "reconfigure_successful": "The UPS connection was updated."
+    }
+  }
+}
